@@ -172,12 +172,18 @@ for repo in REPOS:
                 continue
             url = asset["browser_download_url"]
             tmp_path = os.path.join(tempfile.gettempdir(), "rel_asset_" + name)
+            # Gitee 单个附件上限 100 MB：超出直接跳过，避免无谓下载与超时
+            MAX_ATTACH = 100 * 1024 * 1024
+            if asset.get("size") and asset["size"] > MAX_ATTACH:
+                print("      附件跳过(超 Gitee 100MB 限制): %s" % name, flush=True)
+                assets_fail += 1
+                continue
             try:
                 # 下载偶发超时，最多重试 3 次
                 for attempt in range(3):
                     try:
                         req = urllib.request.Request(url, headers=GH_HEADERS)
-                        with urllib.request.urlopen(req, timeout=600) as resp, open(tmp_path, "wb") as f:
+                        with urllib.request.urlopen(req, timeout=120) as resp, open(tmp_path, "wb") as f:
                             while True:
                                 chunk = resp.read(1 << 20)
                                 if not chunk:
@@ -187,6 +193,10 @@ for repo in REPOS:
                     except Exception:
                         if attempt == 2:
                             raise
+                if os.path.getsize(tmp_path) > MAX_ATTACH:
+                    print("      附件跳过(超 Gitee 100MB 限制): %s" % name, flush=True)
+                    assets_fail += 1
+                    continue
                 with open(tmp_path, "rb") as f:
                     filedata = f.read()
                 payload, headers = build_multipart(GITEE_TOKEN, name, filedata)
