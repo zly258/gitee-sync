@@ -11,8 +11,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run sync script
+      - name: Sync branches and tags
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash sync.sh
+
+      - name: Sync releases and attachments
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY' > repos.txt
+          import re, subprocess
+          raw = subprocess.check_output(
+              ["gh", "api", "--paginate", "users/zly258/repos?per_page=100"],
+              text=True,
+          )
+          names = re.findall(r'"full_name":\s*"zly258/([^"]+)"', raw)
+          privs = re.findall(r'"private":\s*(true|false)', raw)
+          forks = re.findall(r'"fork":\s*(true|false)', raw)
+          skip = {"gitee-sync"}
+          selected = [n for n, p, f in zip(names, privs, forks)
+                      if n not in skip and p != "true" and f != "true"]
+          print(" ".join(selected))
+          PY
+          SYNC_REPOS="$(cat repos.txt)" python3 -I sync_releases.py
