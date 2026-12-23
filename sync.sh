@@ -56,20 +56,24 @@ while :; do
 
     echo "== 同步: $name"
 
-    # 1) Gitee 上不存在则创建（已存在则直接镜像推送）
-    status=$(curl -s -o /dev/null -w '%{http_code}' "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}")
+    # 1) Gitee 上不存在则创建（带 token 查询，匿名查询会漏掉新建仓库）
+    status=$(curl -s -o /dev/null -w '%{http_code}' "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}?access_token=${GITEE_TOKEN}")
     if [ "$status" != "200" ]; then
       create_resp=$(curl -s -w '\n%{http_code}' -X POST "https://gitee.com/api/v5/user/repos" \
         -H "Content-Type: application/json" \
         -d "{\"access_token\":\"${GITEE_TOKEN}\",\"name\":\"${name}\",\"private\":false,\"auto_init\":false}")
       code=$(echo "$create_resp" | tail -n1)
-      if [ "$code" != "201" ]; then
+      # 422 且提示"已存在"时视为成功（并发/索引延迟导致重复创建）
+      if [ "$code" = "422" ] && echo "$create_resp" | grep -q "已存在"; then
+        echo "   仓库已存在，继续推送"
+      elif [ "$code" != "201" ]; then
         echo "   创建仓库失败 (HTTP $code): $(echo "$create_resp" | head -n1)"
         failed="$failed $name"
         continue
+      else
+        echo "   已在 Gitee 创建仓库 $name"
+        created=$((created+1))
       fi
-      echo "   已在 Gitee 创建仓库 $name"
-      created=$((created+1))
     fi
 
     # 2) 裸镜像克隆 GitHub 仓库
