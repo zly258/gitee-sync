@@ -2,7 +2,8 @@ name: Sync GitHub repos to Gitee
 
 on:
   schedule:
-    - cron: '0 1 * * *'   # 每天北京时间 09:00 (UTC 01:00)
+    - cron: '0 1 * * *'    # 每天北京时间 09:00 (UTC 01:00)
+    - cron: '0 13 * * *'   # 每天北京时间 21:00 (UTC 13:00)
   workflow_dispatch:       # 支持手动触发
 
 jobs:

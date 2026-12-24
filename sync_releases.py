@@ -112,6 +112,8 @@ for repo in REPOS:
         failed += 1
         continue
     releases = [r for r in releases if not r.get("draft")]
+    # GitHub 返回"最新在前"；Gitee 按创建时间排序(后建在前)，从旧到新创建才能保证最新排最上
+    releases.sort(key=lambda r: r.get("created_at") or "")
     if not releases:
         print("   无 release，跳过", flush=True)
         continue
