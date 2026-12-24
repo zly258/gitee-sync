@@ -56,6 +56,16 @@ while :; do
 
     echo "== 同步: $name"
 
+    # 0) 若仓库存在但被 Gitee 风控转为私有，自动改回公开
+    repo_priv=$(curl -s "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}?access_token=${GITEE_TOKEN}" \
+      | grep '"private"' | sed -E 's/.*"private": *(true|false).*/\1/')
+    if [ "$repo_priv" = "true" ]; then
+      curl -s -o /dev/null -X PATCH "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}" \
+        -H "Content-Type: application/json" \
+        -d "{\"access_token\":\"${GITEE_TOKEN}\",\"name\":\"${name}\",\"private\":false}"
+      echo "   已将 $name 恢复为公开"
+    fi
+
     # 1) Gitee 上不存在则创建（带 token 查询，匿名查询会漏掉新建仓库）
     status=$(curl -s -o /dev/null -w '%{http_code}' "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}?access_token=${GITEE_TOKEN}")
     if [ "$status" != "200" ]; then
