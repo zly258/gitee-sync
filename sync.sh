@@ -66,12 +66,31 @@ while :; do
       echo "   已将 $name 恢复为公开"
     fi
 
+    # 0.5) 同步仓库简介（以 GitHub 为准，不一致则更新；无简介则跳过）
+    gh_desc=$(curl -sf "${GH_AUTH[@]}" "https://api.github.com/repos/${GITHUB_USER}/${name}" \
+      | grep '"description"' | head -1 | sed -E 's/.*"description": *"([^"]*)".*/\1/')
+    if [ -n "$gh_desc" ]; then
+      gt_desc=$(curl -s "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}?access_token=${GITEE_TOKEN}" \
+        | grep '"description"' | head -1 | sed -E 's/.*"description": *"([^"]*)".*/\1/')
+      if [ "$gh_desc" != "$gt_desc" ]; then
+        # JSON 转义描述中的引号
+        gh_desc_esc=$(echo "$gh_desc" | sed 's/"/\\"/g')
+        curl -s -o /dev/null -X PATCH "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}" \
+          -H "Content-Type: application/json" \
+          -d "{\"access_token\":\"${GITEE_TOKEN}\",\"name\":\"${name}\",\"description\":\"${gh_desc_esc}\"}"
+        echo "   已同步简介: $name"
+      fi
+    fi
+
     # 1) Gitee 上不存在则创建（带 token 查询，匿名查询会漏掉新建仓库）
     status=$(curl -s -o /dev/null -w '%{http_code}' "https://gitee.com/api/v5/repos/${GITEE_USER}/${name}?access_token=${GITEE_TOKEN}")
     if [ "$status" != "200" ]; then
+      # 取 GitHub 简介用于建仓
+      gh_desc_new=$(curl -sf "${GH_AUTH[@]}" "https://api.github.com/repos/${GITHUB_USER}/${name}" \
+        | grep '"description"' | head -1 | sed -E 's/.*"description": *"([^"]*)".*/\1/' | sed 's/"/\\"/g')
       create_resp=$(curl -s -w '\n%{http_code}' -X POST "https://gitee.com/api/v5/user/repos" \
         -H "Content-Type: application/json" \
-        -d "{\"access_token\":\"${GITEE_TOKEN}\",\"name\":\"${name}\",\"private\":false,\"auto_init\":false}")
+        -d "{\"access_token\":\"${GITEE_TOKEN}\",\"name\":\"${name}\",\"private\":false,\"auto_init\":false,\"description\":\"${gh_desc_new}\"}")
       code=$(echo "$create_resp" | tail -n1)
       # 422 且提示"已存在"时视为成功（并发/索引延迟导致重复创建）
       if [ "$code" = "422" ] && echo "$create_resp" | grep -q "已存在"; then
