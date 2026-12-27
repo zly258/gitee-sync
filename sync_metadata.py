@@ -104,7 +104,7 @@ def label_names(value):
         name = label if isinstance(label, str) else label.get("name") if isinstance(label, dict) else None
         if not isinstance(name, str):
             raise ValueError("Invalid Gitee label entry")
-        result.append(name)
+        result.append(name.strip().casefold())
     return set(result)
 
 
@@ -133,7 +133,8 @@ def sync_one(repo, github_token, gitee_token, dry_run=False):
         value = source.get(key)
         if isinstance(value, str) and value.strip() and value != dest.get(key):
             patch[key] = value
-    update_labels = bool(labels) and set(labels) != actual
+    expected = {label.casefold() for label in labels}
+    update_labels = bool(labels) and expected != actual
     if dry_run:
         print(f"{name}: About fields={','.join(k for k in patch if k != 'name') or '-'}; labels={','.join(labels) or '-'}; label update={update_labels}")
         return "pending" if len(patch) > 1 or update_labels else "unchanged"
@@ -145,8 +146,10 @@ def sync_one(repo, github_token, gitee_token, dry_run=False):
     if update_labels:
         request("gitee.com", gt_path + "/project_labels", gitee_token, method="PUT", body=labels, gitee=True)
         checked = label_names(request("gitee.com", gt_path + "/project_labels", gitee_token, gitee=True))
-        if checked != set(labels):
-            raise RuntimeError("Gitee labels read-back mismatch")
+        if checked != expected:
+            missing = sorted(expected - checked)
+            unexpected = sorted(checked - expected)
+            raise RuntimeError(f"Gitee labels read-back mismatch: missing={missing!r}, unexpected={unexpected!r}")
     print(f"{name}: About verified; labels={','.join(labels) or '(source empty, preserved)'}")
     return "updated" if len(patch) > 1 or update_labels else "unchanged"
 
